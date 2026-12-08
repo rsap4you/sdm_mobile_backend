@@ -3,8 +3,8 @@ import rateLimit from "express-rate-limit";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
 import multer from "multer";
-
-import { Repair, Product, User, Message, Banner,STATUSES } from "./models";
+import mongoose from "mongoose";
+import { Repair, Product, User, Message, Banner,SecondHand, CONDITIONS,STATUSES } from "./models";
 import cloudinary, {
   productImageStorage,
   profileImageStorage,
@@ -559,7 +559,89 @@ r.patch("/auth/password", strict, user, async (req: any, res) => {
   await u.save();
   res.json({ ok: true });
 });
+// ================= SECOND-HAND MOBILES =================
 
+// MongoDB ka _id frontend ko "id" ke naam se do
+const phoneOut = (x: any) => ({ ...x, id: String(x._id) });
+
+const phoneData = (b: any) => {
+  const name = esc(b.name);
+  const price = Number(b.price);
+  if (!name || !Number.isFinite(price) || price < 0) {
+    throw fail(400, "Name and price are required.");
+  }
+
+  const condition = esc(b.condition);
+
+  return {
+    name,
+    brand: esc(b.brand),
+    condition: CONDITIONS.includes(condition) ? condition : "Good",
+    storage: esc(b.storage),
+    ram: esc(b.ram),
+    colour: esc(b.colour),
+    price,
+    original_price: Number(b.original_price) || 0,
+    description: String(b.description || "").trim().slice(0, 1500),
+    is_new_arrival: b.is_new_arrival === true || b.is_new_arrival === "true",
+  };
+};
+
+// PUBLIC: list (sold wale bhi dikhane hain to filter hata do)
+r.get("/second-hand", async (_req, res) => {
+  const phones = await SecondHand.find({ status: "available" })
+    .sort({ createdAt: -1 })
+    .lean();
+  res.json(phones.map(phoneOut));
+});
+
+// PUBLIC: single phone
+r.get("/second-hand/:id", async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw fail(404, "Phone not found.");
+  const phone = await SecondHand.findById(req.params.id).lean();
+  if (!phone) throw fail(404, "Phone not found.");
+  res.json(phoneOut(phone));
+});
+
+// ADMIN: list (sold + available dono)
+r.get("/admin/second-hand", admin, async (_req, res) => {
+  const phones = await SecondHand.find().sort({ createdAt: -1 }).lean();
+  res.json(phones.map(phoneOut));
+});
+
+// ADMIN: add (max 5 images)
+r.post("/admin/second-hand", admin, upload.array("images", 5), async (req, res) => {
+  const files = (req.files || []) as any[];
+  const phone = await SecondHand.create({
+    ...phoneData(req.body || {}),
+    images: files.map((f) => f.path),
+  });
+  res.json(phoneOut(phone.toObject()));
+});
+
+// ADMIN: edit / mark sold
+r.patch("/admin/second-hand/:id", admin, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw fail(404, "Phone not found.");
+  const b = req.body || {};
+  const update: any = {};
+
+  if (b.status !== undefined) {
+    if (!["available", "sold"].includes(b.status)) throw fail(400, "Invalid status.");
+    update.status = b.status;
+  }
+  if (b.name !== undefined) Object.assign(update, phoneData({ ...b, price: b.price ?? 0 }));
+
+  const phone = await SecondHand.findByIdAndUpdate(req.params.id, update, { new: true }).lean();
+  if (!phone) throw fail(404, "Phone not found.");
+  res.json(phoneOut(phone));
+});
+
+// ADMIN: delete
+r.delete("/admin/second-hand/:id", admin, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw fail(404, "Phone not found.");
+  await SecondHand.findByIdAndDelete(req.params.id);
+  res.json({ ok: true });
+});
 // ================= ADMIN =================
 
 r.post("/admin/login", strict, (req, res) => {

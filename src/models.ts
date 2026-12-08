@@ -103,6 +103,29 @@ const R = new Schema(
     timestamps: true,
   }
 );
+// Second-hand mobile
+export const CONDITIONS = ["Like New", "Good", "Fair"];
+
+const S = new Schema(
+  {
+    name: { type: String, required: true, trim: true },
+    brand: { type: String, default: "" },
+    condition: { type: String, enum: CONDITIONS, default: "Good" },
+    storage: { type: String, default: "" },
+    ram: { type: String, default: "" },
+    colour: { type: String, default: "" },
+    price: { type: Number, required: true },
+    original_price: { type: Number, default: 0 },
+    description: { type: String, default: "" },
+    images: { type: [String], default: [] }, // Cloudinary URLs
+    is_new_arrival: { type: Boolean, default: true },
+    status: { type: String, enum: ["available", "sold"], default: "available" },
+  },
+  { timestamps: true }
+);
+
+export const SecondHand =
+  mongoose.models.SecondHand || mongoose.model("SecondHand", S);
 // Banner
 const B = new Schema(
   {
@@ -235,3 +258,4 @@ export const User =
 
 export const Message =
   mongoose.models.Message || mongoose.model("Message", M);
+  
