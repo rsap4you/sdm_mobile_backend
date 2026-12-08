@@ -559,7 +559,7 @@ r.patch("/auth/password", strict, user, async (req: any, res) => {
   await u.save();
   res.json({ ok: true });
 });
-// ================= SECOND-HAND MOBILES =================
+// ================= second-hand-mobiles MOBILES =================
 
 // MongoDB ka _id frontend ko "id" ke naam se do
 const phoneOut = (x: any) => ({ ...x, id: String(x._id) });
@@ -588,7 +588,7 @@ const phoneData = (b: any) => {
 };
 
 // PUBLIC: list (sold wale bhi dikhane hain to filter hata do)
-r.get("/second-hand", async (_req, res) => {
+r.get("/second-hand-mobiles", async (_req, res) => {
   const phones = await SecondHand.find({ status: "available" })
     .sort({ createdAt: -1 })
     .lean();
@@ -596,7 +596,7 @@ r.get("/second-hand", async (_req, res) => {
 });
 
 // PUBLIC: single phone
-r.get("/second-hand/:id", async (req, res) => {
+r.get("/second-hand-mobiles/:id", async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) throw fail(404, "Phone not found.");
   const phone = await SecondHand.findById(req.params.id).lean();
   if (!phone) throw fail(404, "Phone not found.");
@@ -604,13 +604,13 @@ r.get("/second-hand/:id", async (req, res) => {
 });
 
 // ADMIN: list (sold + available dono)
-r.get("/admin/second-hand", admin, async (_req, res) => {
+r.get("/admin/second-hand-mobiles", admin, async (_req, res) => {
   const phones = await SecondHand.find().sort({ createdAt: -1 }).lean();
   res.json(phones.map(phoneOut));
 });
 
 // ADMIN: add (max 5 images)
-r.post("/admin/second-hand", admin, upload.array("images", 5), async (req, res) => {
+r.post("/admin/second-hand-mobiles", admin, upload.array("images", 5), async (req, res) => {
   const files = (req.files || []) as any[];
   const phone = await SecondHand.create({
     ...phoneData(req.body || {}),
@@ -620,7 +620,7 @@ r.post("/admin/second-hand", admin, upload.array("images", 5), async (req, res) 
 });
 
 // ADMIN: edit / mark sold
-r.patch("/admin/second-hand/:id", admin, async (req, res) => {
+r.patch("/admin/second-hand-mobiles/:id", admin, async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) throw fail(404, "Phone not found.");
   const b = req.body || {};
   const update: any = {};
@@ -637,7 +637,7 @@ r.patch("/admin/second-hand/:id", admin, async (req, res) => {
 });
 
 // ADMIN: delete
-r.delete("/admin/second-hand/:id", admin, async (req, res) => {
+r.delete("/admin/second-hand-mobiles/:id", admin, async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) throw fail(404, "Phone not found.");
   await SecondHand.findByIdAndDelete(req.params.id);
   res.json({ ok: true });
