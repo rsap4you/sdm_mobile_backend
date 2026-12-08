@@ -4,7 +4,7 @@ import jwt from "jsonwebtoken";
 import crypto from "crypto";
 import multer from "multer";
 
-import { Repair, Product, User, Message, STATUSES } from "./models";
+import { Repair, Product, User, Message, Banner,STATUSES } from "./models";
 import cloudinary, {
   productImageStorage,
   profileImageStorage,
@@ -296,6 +296,88 @@ r.post("/repairs", strict, repairImages, async (req: any, res) => {
   }
 });
 
+// ================= BANNERS =================
+
+// ADMIN: GET ALL BANNERS
+r.get("/admin/banners", admin, async (_req, res) => {
+  const banners = await Banner.find()
+    .sort({ createdAt: -1 })
+    .lean();
+
+  res.json(banners);
+});
+
+// ADMIN: ADD BANNER
+r.post(
+  "/admin/banners",
+  admin,
+  upload.single("image"),
+  async (req, res) => {
+    const b = req.body || {};
+
+    const imageUrl = String(b.image_url || "").trim();
+    const videoUrl = String(b.video_url || "").trim();
+    const uploadedImage = (req.file as any)?.path || "";
+
+    if (!String(b.title || "").trim()) {
+      throw fail(400, "Banner title is required.");
+    }
+
+    if (!imageUrl && !videoUrl && !uploadedImage) {
+      throw fail(400, "Please upload an image or enter a URL.");
+    }
+
+    const banner = await Banner.create({
+      title: String(b.title).trim(),
+      description: String(b.description || "").trim(),
+      image_url: uploadedImage || imageUrl,
+      video_url: videoUrl,
+      button_text: String(b.button_text || "").trim(),
+      button_url: String(b.button_url || "").trim(),
+      position: b.position || "Home",
+      isActive: true,
+    });
+
+    res.json(banner);
+  }
+);
+
+// ADMIN: UPDATE BANNER STATUS
+r.patch("/admin/banners/:id", admin, async (req, res) => {
+  const banner = await Banner.findByIdAndUpdate(
+    req.params.id,
+    { isActive: !!req.body?.isActive },
+    { new: true }
+  );
+
+  if (!banner) throw fail(404, "Banner not found.");
+
+  res.json(banner);
+});
+
+// ADMIN: DELETE BANNER
+r.delete("/admin/banners/:id", admin, async (req, res) => {
+  const banner = await Banner.findByIdAndDelete(req.params.id);
+
+  if (!banner) throw fail(404, "Banner not found.");
+
+  res.json({ ok: true });
+});
+
+// PUBLIC: GET ACTIVE BANNERS
+r.get("/banners", async (req, res) => {
+  const filter: any = { isActive: true };
+
+  if (req.query.position) {
+    filter.position = req.query.position;
+  }
+
+  const banners = await Banner.find(filter)
+    .sort({ createdAt: -1 })
+    .lean();
+
+  res.json(banners);
+});
 // ================= TRACK REPAIR =================
 
 r.get("/repairs", strict, async (req, res) => {

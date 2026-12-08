@@ -103,7 +103,58 @@ const R = new Schema(
     timestamps: true,
   }
 );
+// Banner
+const B = new Schema(
+  {
+    title: {
+      type: String,
+      required: true,
+      trim: true,
+    },
 
+    description: {
+      type: String,
+      default: "",
+    },
+
+    image_url: {
+      type: String,
+      default: "",
+    },
+
+    video_url: {
+      type: String,
+      default: "",
+    },
+
+    button_text: {
+      type: String,
+      default: "",
+    },
+
+    button_url: {
+      type: String,
+      default: "",
+    },
+
+    position: {
+      type: String,
+      enum: ["Home", "About", "Products", "Contact"],
+      default: "Home",
+    },
+
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
+
+export const Banner =
+  mongoose.models.Banner || mongoose.model("Banner", B);
 // Product
 const P = new Schema(
   {
