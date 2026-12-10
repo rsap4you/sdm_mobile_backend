@@ -620,21 +620,175 @@ r.post("/admin/second-hand-mobiles", admin, upload.array("images", 5), async (re
 });
 
 // ADMIN: edit / mark sold
-r.patch("/admin/second-hand-mobiles/:id", admin, async (req, res) => {
-  if (!mongoose.isValidObjectId(req.params.id)) throw fail(404, "Phone not found.");
-  const b = req.body || {};
-  const update: any = {};
 
-  if (b.status !== undefined) {
-    if (!["available", "sold"].includes(b.status)) throw fail(400, "Invalid status.");
-    update.status = b.status;
+// ================= ADMIN: EDIT / MARK SOLD =================
+
+r.patch(
+  "/admin/second-hand-mobiles/:id",
+  admin,
+  upload.array("images", 5),
+  async (req: any, res) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.id)) {
+        throw fail(404, "Phone not found.");
+      }
+
+      const phone = await SecondHand.findById(req.params.id);
+
+      if (!phone) {
+        throw fail(404, "Phone not found.");
+      }
+
+      const b = req.body || {};
+      const files = (req.files || []) as any[];
+
+      const update: any = {};
+
+      // Update phone details
+      if (b.name !== undefined) {
+        const name = esc(b.name);
+
+        if (!name) {
+          throw fail(400, "Phone name is required.");
+        }
+
+        update.name = name;
+      }
+
+      if (b.brand !== undefined) {
+        update.brand = esc(b.brand);
+      }
+
+      if (b.condition !== undefined) {
+        if (!CONDITIONS.includes(b.condition)) {
+          throw fail(400, "Invalid phone condition.");
+        }
+
+        update.condition = b.condition;
+      }
+
+      if (b.storage !== undefined) {
+        update.storage = esc(b.storage);
+      }
+
+      if (b.ram !== undefined) {
+        update.ram = esc(b.ram);
+      }
+
+      if (b.colour !== undefined) {
+        update.colour = esc(b.colour);
+      }
+
+      // IMPORTANT: Update price independently of name
+      if (b.price !== undefined) {
+        const price = Number(b.price);
+
+        if (b.price === "" || !Number.isFinite(price) || price < 0) {
+          throw fail(400, "Enter a valid price.");
+        }
+
+        update.price = price;
+      }
+
+      if (b.original_price !== undefined) {
+        const originalPrice = Number(b.original_price);
+
+        if (!Number.isFinite(originalPrice) || originalPrice < 0) {
+          throw fail(400, "Enter a valid original price.");
+        }
+
+        update.original_price = originalPrice;
+      }
+
+      if (b.description !== undefined) {
+        update.description = String(b.description)
+          .trim()
+          .slice(0, 1500);
+      }
+
+      if (b.is_new_arrival !== undefined) {
+        update.is_new_arrival =
+          b.is_new_arrival === true ||
+          b.is_new_arrival === "true";
+      }
+
+      // Available / Sold status
+      if (b.status !== undefined) {
+        if (!["available", "sold"].includes(b.status)) {
+          throw fail(400, "Invalid status.");
+        }
+
+        update.status = b.status;
+      }
+
+      // Existing images + newly uploaded images
+      let existingImages: string[] = phone.images || [];
+
+      if (b.existing_images !== undefined) {
+        try {
+          existingImages = JSON.parse(b.existing_images);
+
+          if (
+            !Array.isArray(existingImages) ||
+            !existingImages.every((img) => typeof img === "string")
+          ) {
+            throw new Error("Invalid images");
+          }
+        } catch {
+          throw fail(400, "Invalid existing images data.");
+        }
+      }
+
+      const newImages = files.map((file) => file.path);
+
+      const allImages = [...existingImages, ...newImages];
+
+      if (allImages.length > 5) {
+        throw fail(400, "Maximum 5 images allowed.");
+      }
+
+      if (
+        b.existing_images !== undefined ||
+        files.length > 0
+      ) {
+        update.images = allImages;
+      }
+
+      const updatedPhone = await SecondHand.findByIdAndUpdate(
+        req.params.id,
+        { $set: update },
+        {
+          new: true,
+          runValidators: true,
+        }
+      ).lean();
+
+      if (!updatedPhone) {
+        throw fail(404, "Phone not found.");
+      }
+
+      res.status(200).json({
+        success: true,
+        message: "Phone updated successfully.",
+        data: phoneOut(updatedPhone),
+      });
+    } catch (error: any) {
+      // Clean up newly uploaded images if the update fails
+      if (error.status || error.name === "ValidationError") {
+        const files = (req.files || []) as any[];
+
+        await Promise.all(
+          files.map((file) =>
+            cloudinary.uploader.destroy(file.filename).catch(() => null)
+          )
+        );
+      }
+
+      throw error;
+    }
   }
-  if (b.name !== undefined) Object.assign(update, phoneData({ ...b, price: b.price ?? 0 }));
+);
 
-  const phone = await SecondHand.findByIdAndUpdate(req.params.id, update, { new: true }).lean();
-  if (!phone) throw fail(404, "Phone not found.");
-  res.json(phoneOut(phone));
-});
 
 // ADMIN: delete
 r.delete("/admin/second-hand-mobiles/:id", admin, async (req, res) => {
