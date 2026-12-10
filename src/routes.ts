@@ -342,18 +342,64 @@ r.post(
   }
 );
 
-// ADMIN: UPDATE BANNER STATUS
-r.patch("/admin/banners/:id", admin, async (req, res) => {
-  const banner = await Banner.findByIdAndUpdate(
-    req.params.id,
-    { isActive: !!req.body?.isActive },
-    { new: true }
-  );
 
-  if (!banner) throw fail(404, "Banner not found.");
+// ADMIN: UPDATE BANNER
+r.patch(
+  "/admin/banners/:id",
+  admin,
+  upload.single("image"),
+  async (req: any, res) => {
+    const banner = await Banner.findById(req.params.id);
 
-  res.json(banner);
-});
+    if (!banner) throw fail(404, "Banner not found.");
+
+    const b = req.body || {};
+    const update: any = {};
+
+    if (b.title !== undefined) {
+      if (!String(b.title).trim()) {
+        throw fail(400, "Banner title is required.");
+      }
+      update.title = String(b.title).trim();
+    }
+
+    if (b.description !== undefined)
+      update.description = String(b.description).trim();
+
+    if (b.video_url !== undefined)
+      update.video_url = String(b.video_url).trim();
+
+    if (b.button_text !== undefined)
+      update.button_text = String(b.button_text).trim();
+
+    if (b.button_url !== undefined)
+      update.button_url = String(b.button_url).trim();
+
+    if (b.position !== undefined)
+      update.position = String(b.position).trim();
+
+    if (b.isActive !== undefined)
+      update.isActive = b.isActive === true || b.isActive === "true";
+
+    // New uploaded image
+    if (req.file) {
+      update.image_url = req.file.path;
+    } 
+    // Image URL changed manually
+    else if (b.image_url !== undefined) {
+      update.image_url = String(b.image_url).trim();
+    }
+
+    const updated = await Banner.findByIdAndUpdate(
+      req.params.id,
+      { $set: update },
+      { new: true, runValidators: true }
+    );
+
+    res.json(updated);
+  }
+);
+
 
 // ADMIN: DELETE BANNER
 r.delete("/admin/banners/:id", admin, async (req, res) => {
