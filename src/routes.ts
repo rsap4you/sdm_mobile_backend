@@ -425,6 +425,138 @@ r.get("/banners", async (req, res) => {
 
   res.json(banners);
 });
+
+
+// ================= OFFERS API =================
+
+// ADMIN: GET ALL OFFERS
+r.get("/admin/offers", admin, async (_req, res) => {
+  const offers = await Offer.find()
+    .sort({ createdAt: -1 })
+    .lean();
+
+  res.json(offers);
+});
+
+// ADMIN: ADD OFFER
+r.post(
+  "/admin/offers",
+  admin,
+  upload.single("image"),
+  async (req, res) => {
+    const b = req.body || {};
+
+    const imageUrl = String(b.image_url || "").trim();
+    const videoUrl = String(b.video_url || "").trim();
+    const uploadedImage = (req.file as any)?.path || "";
+
+    if (!String(b.title || "").trim()) {
+      throw fail(400, "Offer title is required.");
+    }
+
+    if (!imageUrl && !videoUrl && !uploadedImage) {
+      throw fail(400, "Please upload an image or enter a URL.");
+    }
+
+    const offer = await Offer.create({
+      title: String(b.title).trim(),
+      description: String(b.description || "").trim(),
+      discount: String(b.discount || "").trim(),
+      image_url: uploadedImage || imageUrl,
+      video_url: videoUrl,
+      isActive: true,
+    });
+
+    res.status(201).json(offer);
+  }
+);
+
+// ADMIN: UPDATE OFFER
+r.patch(
+  "/admin/offers/:id",
+  admin,
+  upload.single("image"),
+  async (req: any, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      throw fail(404, "Offer not found.");
+    }
+
+    const offer = await Offer.findById(req.params.id);
+
+    if (!offer) {
+      throw fail(404, "Offer not found.");
+    }
+
+    const b = req.body || {};
+    const update: any = {};
+
+    if (b.title !== undefined) {
+      if (!String(b.title).trim()) {
+        throw fail(400, "Offer title is required.");
+      }
+      update.title = String(b.title).trim();
+    }
+
+    if (b.description !== undefined) {
+      update.description = String(b.description).trim();
+    }
+
+    if (b.discount !== undefined) {
+      update.discount = String(b.discount).trim();
+    }
+
+    if (b.video_url !== undefined) {
+      update.video_url = String(b.video_url).trim();
+    }
+
+    if (b.isActive !== undefined) {
+      update.isActive =
+        b.isActive === true || b.isActive === "true";
+    }
+
+    if (req.file) {
+      update.image_url = req.file.path;
+    } else if (b.image_url !== undefined) {
+      update.image_url = String(b.image_url).trim();
+    }
+
+    const updated = await Offer.findByIdAndUpdate(
+      req.params.id,
+      { $set: update },
+      { new: true, runValidators: true }
+    );
+
+    res.json(updated);
+  }
+);
+
+// ADMIN: DELETE OFFER
+r.delete("/admin/offers/:id", admin, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    throw fail(404, "Offer not found.");
+  }
+
+  const offer = await Offer.findByIdAndDelete(req.params.id);
+
+  if (!offer) {
+    throw fail(404, "Offer not found.");
+  }
+
+  res.json({
+    success: true,
+    message: "Offer deleted successfully.",
+  });
+});
+
+// PUBLIC: GET ACTIVE OFFERS
+r.get("/offers", async (_req, res) => {
+  const offers = await Offer.find({ isActive: true })
+    .sort({ createdAt: -1 })
+    .lean();
+
+  res.json(offers);
+});
+
 // ================= TRACK REPAIR =================
 
 r.get("/repairs", strict, async (req, res) => {
