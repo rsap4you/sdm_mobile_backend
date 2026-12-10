@@ -126,6 +126,48 @@ const S = new Schema(
 
 export const SecondHand =
   mongoose.models.SecondHand || mongoose.model("SecondHand", S);
+  // ================= OFFERS =================
+
+const O = new Schema(
+  {
+    title: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+
+    description: {
+      type: String,
+      default: "",
+    },
+
+    discount: {
+      type: String,
+      default: "",
+    },
+
+    image_url: {
+      type: String,
+      default: "",
+    },
+
+    video_url: {
+      type: String,
+      default: "",
+    },
+
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
+
+export const Offer =
+  mongoose.models.Offer || mongoose.model("Offer", O);
 // Banner
 const B = new Schema(
   {
