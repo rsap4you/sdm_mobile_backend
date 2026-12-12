@@ -694,7 +694,6 @@ r.post("/auth/signup", strict, async (req, res) => {
   if (await User.findOne({ email })) {
     throw fail(409, "This email is already registered. Please log in.");
   }
-
   const u: any = await User.create({
     name: esc(b.name),
     email,
