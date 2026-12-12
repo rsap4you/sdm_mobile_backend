@@ -4,7 +4,7 @@ import jwt from "jsonwebtoken";
 import crypto from "crypto";
 import multer from "multer";
 import mongoose from "mongoose";
-import { Repair, Product, User, Message, Banner,SecondHand,  Offer, CONDITIONS,STATUSES } from "./models";
+import { Repair, Product, User, Message, Banner,SecondHand,  Offer, Review,CONDITIONS,STATUSES } from "./models";
 import cloudinary, {
   productImageStorage,
   profileImageStorage,
@@ -296,7 +296,68 @@ r.post("/repairs", strict, repairImages, async (req: any, res) => {
   }
 });
 
+// ================= REVIEWS =================
 
+// Customer: review submit (ticket + phone se verify, sirf delivered pe)
+r.post("/repairs/review", strict, async (req, res) => {
+  const b = req.body || {};
+
+  const repair: any = await Repair.findOne({
+    ticket: esc(b.ticket).toUpperCase(),
+    phone: esc(b.phone),
+  });
+  if (!repair) throw fail(404, "No repair found. Check the ticket and phone number.");
+
+  if (repair.status !== "delivered") {
+    throw fail(400, "You can leave a review once your device is delivered.");
+  }
+
+  const rating = Number(b.rating);
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+    throw fail(400, "Please select a rating from 1 to 5 stars.");
+  }
+
+  if (await Review.findOne({ repairId: repair._id })) {
+    throw fail(409, "You have already reviewed this repair.");
+  }
+
+  try {
+    await Review.create({
+      repairId: repair._id,
+      ticket: repair.ticket,
+      name: esc(repair.name).split(" ")[0], // sirf first name public dikhega
+      rating,
+      comment: String(b.comment || "").trim().slice(0, 600),
+    });
+  } catch (e: any) {
+    if (e?.code === 11000) throw fail(409, "You have already reviewed this repair.");
+    throw e;
+  }
+
+  res.json({ ok: true });
+});
+
+// Public: approved reviews (home page pe dikhane ke liye)
+r.get("/reviews", async (_req, res) => {
+  const reviews = await Review.find({ isApproved: true })
+    .sort({ createdAt: -1 })
+    .limit(20)
+    .select("name rating comment createdAt")
+    .lean();
+  res.json(reviews);
+});
+
+// Admin: sab reviews dekhna / delete karna
+r.get("/admin/reviews", admin, async (_req, res) => {
+  const reviews = await Review.find().sort({ createdAt: -1 }).limit(200).lean();
+  res.json(reviews);
+});
+
+r.delete("/admin/reviews/:id", admin, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw fail(404, "Review not found.");
+  await Review.findByIdAndDelete(req.params.id);
+  res.json({ ok: true });
+});
 // ================= BANNERS =================
 
 // ADMIN: GET ALL BANNERS
@@ -567,6 +628,12 @@ r.get("/repairs", strict, async (req, res) => {
 
   if (!x) throw fail(404, "No repair found. Check the ticket and phone number.");
 
+  // Delivered repair ka purana review (agar hai) bhi bhejo
+  const review: any =
+    x.status === "delivered"
+      ? await Review.findOne({ repairId: x._id }).select("rating comment").lean()
+      : null;
+
   res.json({
     ticket: x.ticket,
     brand: x.brand,
@@ -574,21 +641,12 @@ r.get("/repairs", strict, async (req, res) => {
     issue: x.issue,
     status: x.status,
     estimate: x.estimate,
+    review: review ? { rating: review.rating, comment: review.comment } : null,
   });
 });
 
 // ================= PRODUCTS =================
 
-// =====================================================================
-// routes file mein sirf ye blocks badlo / add karo.
-// (baaki file jaisi hai waisi rehne do)
-// =====================================================================
-
-// ---------------------------------------------------------------------
-// 1) PUBLIC PRODUCTS
-// "// ================= PRODUCTS =================" wale section mein
-// purane r.get("/products") ke neeche ye NAYA route add karo
-// ---------------------------------------------------------------------
 
 r.get("/products", async (_req, res) => {
   const products = await Product.find({ inStock: true }).sort({ createdAt: -1 }).lean();

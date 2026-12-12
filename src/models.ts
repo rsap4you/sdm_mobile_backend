@@ -168,6 +168,26 @@ const O = new Schema(
 
 export const Offer =
   mongoose.models.Offer || mongoose.model("Offer", O);
+  // Customer reviews (one per repair)
+const RV = new Schema(
+  {
+    repairId: {
+      type: Schema.Types.ObjectId,
+      ref: "Repair",
+      unique: true, // ek repair pe sirf ek review
+      index: true,
+    },
+    ticket: String,
+    name: String,
+    rating: { type: Number, min: 1, max: 5, required: true },
+    comment: { type: String, default: "" },
+    isApproved: { type: Boolean, default: true },
+  },
+  { timestamps: true }
+);
+
+export const Review =
+  mongoose.models.Review || mongoose.model("Review", RV);
 // Banner
 const B = new Schema(
   {
