@@ -337,14 +337,27 @@ r.post("/repairs/review", strict, async (req, res) => {
   res.json({ ok: true });
 });
 
-// Public: approved reviews (home page pe dikhane ke liye)
 r.get("/reviews", async (_req, res) => {
-  const reviews = await Review.find({ isApproved: true })
-    .sort({ createdAt: -1 })
-    .limit(20)
-    .select("name rating comment createdAt")
-    .lean();
-  res.json(reviews);
+  const filter = { isApproved: true, rating: { $gt: 3 } };
+
+  const [stats, reviews] = await Promise.all([
+    Review.aggregate([
+      { $match: filter },
+      { $group: { _id: null, avg: { $avg: "$rating" }, count: { $sum: 1 } } },
+    ]),
+    Review.find(filter)
+      .sort({ createdAt: -1 })
+      .limit(6)
+      .select("name rating comment createdAt")
+      .lean(),
+  ]);
+
+  const s = stats[0];
+  res.json({
+    avg: s ? Math.round(s.avg * 10) / 10 : 0,
+    count: s?.count || 0,
+    reviews,
+  });
 });
 
 // Admin: sab reviews dekhna / delete karna
