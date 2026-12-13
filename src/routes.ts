@@ -4,7 +4,7 @@ import jwt from "jsonwebtoken";
 import crypto from "crypto";
 import multer from "multer";
 import mongoose from "mongoose";
-import { Repair, Product, User, Message, Banner,SecondHand,  Offer, Review,CONDITIONS,STATUSES } from "./models";
+import { Repair, Product, User, Message, Banner,SecondHand,  Offer, Review,Blog,CONDITIONS,STATUSES } from "./models";
 import cloudinary, {
   productImageStorage,
   profileImageStorage,
@@ -294,6 +294,138 @@ r.post("/repairs", strict, repairImages, async (req: any, res) => {
     );
     throw e;
   }
+});
+
+// ================= BLOGS =================
+
+// Detect platform + build a safe embed URL from a pasted link
+const parseVideo = (raw: string) => {
+  let u: URL;
+  try {
+    u = new URL(String(raw || "").trim());
+  } catch {
+    throw fail(400, "Enter a valid link.");
+  }
+  if (!/^https?:$/.test(u.protocol)) throw fail(400, "Enter a valid link.");
+
+  const host = u.hostname.replace(/^(www|m)\./, "");
+  const url = u.toString();
+
+  // YouTube: watch?v= / youtu.be / shorts / embed / live
+  if (host === "youtu.be" || host.endsWith("youtube.com")) {
+    let id = "";
+    if (host === "youtu.be") id = u.pathname.slice(1).split("/")[0];
+    else if (u.pathname === "/watch") id = u.searchParams.get("v") || "";
+    else id = u.pathname.match(/^\/(?:shorts|embed|live)\/([\w-]{11})/)?.[1] || "";
+
+    if (!/^[\w-]{11}$/.test(id)) throw fail(400, "Invalid YouTube link.");
+    return {
+      platform: "youtube",
+      url,
+      embed_url: `https://www.youtube.com/embed/${id}`,
+      thumbnail: `https://img.youtube.com/vi/${id}/hqdefault.jpg`,
+    };
+  }
+
+  // Instagram: /p/CODE, /reel/CODE, /tv/CODE
+  if (host.endsWith("instagram.com")) {
+    const m = u.pathname.match(/\/(p|reel|reels|tv)\/([\w-]+)/);
+    if (!m) throw fail(400, "Invalid Instagram link.");
+    const kind = m[1] === "reels" ? "reel" : m[1];
+    return {
+      platform: "instagram",
+      url,
+      embed_url: `https://www.instagram.com/${kind}/${m[2]}/embed`,
+      thumbnail: "",
+    };
+  }
+
+  // Facebook: any public video/reel/post link, fb.watch
+  if (host.endsWith("facebook.com") || host === "fb.watch") {
+    return {
+      platform: "facebook",
+      url,
+      embed_url: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(
+        url
+      )}&show_text=false`,
+      thumbnail: "",
+    };
+  }
+
+  // Anything else: just keep the link (shown as a "Watch" button)
+  return { platform: "other", url, embed_url: "", thumbnail: "" };
+};
+
+// PUBLIC: active blogs
+r.get("/blogs", async (_req, res) => {
+  const blogs = await Blog.find({ isActive: true }).sort({ createdAt: -1 }).lean();
+  res.json(blogs);
+});
+
+// ADMIN: all blogs
+r.get("/admin/blogs", admin, async (_req, res) => {
+  const blogs = await Blog.find().sort({ createdAt: -1 }).lean();
+  res.json(blogs);
+});
+
+// ADMIN: add
+r.post("/admin/blogs", admin, upload.single("thumbnail"), async (req, res) => {
+  const b = req.body || {};
+  if (!esc(b.title)) throw fail(400, "Blog title is required.");
+
+  const v = parseVideo(b.url);
+  const uploaded = (req.file as any)?.path || "";
+
+  const blog = await Blog.create({
+    title: esc(b.title),
+    description: String(b.description || "").trim().slice(0, 1500),
+    ...v,
+    thumbnail: uploaded || v.thumbnail,
+    isActive: b.isActive === undefined ? true : b.isActive === true || b.isActive === "true",
+  });
+
+  res.status(201).json(blog);
+});
+
+// ADMIN: edit / hide-show
+r.patch("/admin/blogs/:id", admin, upload.single("thumbnail"), async (req: any, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw fail(404, "Blog not found.");
+  const blog: any = await Blog.findById(req.params.id);
+  if (!blog) throw fail(404, "Blog not found.");
+
+  const b = req.body || {};
+  const update: any = {};
+
+  if (b.title !== undefined) {
+    if (!esc(b.title)) throw fail(400, "Blog title is required.");
+    update.title = esc(b.title);
+  }
+  if (b.description !== undefined)
+    update.description = String(b.description).trim().slice(0, 1500);
+  if (b.isActive !== undefined)
+    update.isActive = b.isActive === true || b.isActive === "true";
+
+  // Link changed -> re-detect platform and embed
+  if (b.url !== undefined && String(b.url).trim() !== blog.url) {
+    const v = parseVideo(b.url);
+    Object.assign(update, v);
+  }
+
+  if (req.file) update.thumbnail = req.file.path; // manual upload always wins
+
+  const updated = await Blog.findByIdAndUpdate(
+    req.params.id,
+    { $set: update },
+    { new: true, runValidators: true }
+  );
+  res.json(updated);
+});
+
+// ADMIN: delete
+r.delete("/admin/blogs/:id", admin, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw fail(404, "Blog not found.");
+  await Blog.findByIdAndDelete(req.params.id);
+  res.json({ ok: true });
 });
 
 // ================= REVIEWS =================

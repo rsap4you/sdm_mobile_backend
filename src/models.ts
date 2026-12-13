@@ -237,6 +237,23 @@ const B = new Schema(
     timestamps: true,
   }
 );
+// ================= BLOGS (video links) =================
+export const PLATFORMS = ["youtube", "instagram", "facebook", "other"];
+
+const BL = new Schema(
+  {
+    title: { type: String, required: true, trim: true },
+    description: { type: String, default: "" },
+    platform: { type: String, enum: PLATFORMS, default: "other" },
+    url: { type: String, required: true },      // original link pasted by admin
+    embed_url: { type: String, default: "" },   // iframe-safe link (auto-generated)
+    thumbnail: { type: String, default: "" },   // Cloudinary upload or YouTube auto thumb
+    isActive: { type: Boolean, default: true },
+  },
+  { timestamps: true }
+);
+
+export const Blog = mongoose.models.Blog || mongoose.model("Blog", BL);
 
 export const Banner =
   mongoose.models.Banner || mongoose.model("Banner", B);
