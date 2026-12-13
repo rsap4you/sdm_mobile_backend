@@ -297,6 +297,9 @@ r.post("/repairs", strict, repairImages, async (req: any, res) => {
 });
 
 // ================= BLOGS =================
+// Replace the whole existing "BLOGS" block in routes.ts with this one.
+// (From "// ================= BLOGS =================" down to the
+//  r.delete("/admin/blogs/:id" ...) route.)
 
 // Detect platform + build a safe embed URL from a pasted link
 const parseVideo = (raw: string) => {
@@ -334,7 +337,8 @@ const parseVideo = (raw: string) => {
     const kind = m[1] === "reels" ? "reel" : m[1];
     return {
       platform: "instagram",
-      url,
+      // Clean link: tracking parts like ?avpt=... are removed
+      url: `https://www.instagram.com/${kind}/${m[2]}/`,
       embed_url: `https://www.instagram.com/${kind}/${m[2]}/embed`,
       thumbnail: "",
     };
@@ -354,6 +358,68 @@ const parseVideo = (raw: string) => {
 
   // Anything else: just keep the link (shown as a "Watch" button)
   return { platform: "other", url, embed_url: "", thumbnail: "" };
+};
+
+// ---------- AUTO THUMBNAIL (Instagram / Facebook) ----------
+// Best effort. Reads a public preview image and saves a permanent copy on
+// Cloudinary (Instagram / Facebook image links expire in a few days).
+// Returns "" when anything fails. Needs Node 18+.
+// Only call it with values returned by parseVideo(), so the host is always
+// instagram.com / facebook.com / fb.watch.
+
+const FB_UA = "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)";
+const BROWSER_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
+
+const getHtml = async (u: string, ua: string) => {
+  const resp = await fetch(u, {
+    headers: { "User-Agent": ua, "Accept-Language": "en" },
+    redirect: "follow",
+    signal: AbortSignal.timeout(7000),
+  });
+  console.log("[thumb]", resp.status, u);
+  return resp.ok ? (await resp.text()).slice(0, 400000) : "";
+};
+
+const ogImage = (html: string) => {
+  const tag =
+    html.match(/<meta[^>]+property=["']og:image["'][^>]*>/i)?.[0] ||
+    html.match(/<meta[^>]+content=["'][^"']+["'][^>]+property=["']og:image["'][^>]*>/i)?.[0];
+  return tag?.match(/content=["']([^"']+)["']/i)?.[1] || "";
+};
+
+// Instagram embed page usually has the cover image in a public <img>
+const embedImage = (html: string) => {
+  const tag = html.match(
+    /<img[^>]+class=["'][^"']*EmbeddedMediaImage[^"']*["'][^>]*>/i
+  )?.[0];
+  return tag?.match(/src=["']([^"']+)["']/i)?.[1] || "";
+};
+
+const autoThumb = async (pageUrl: string, embedUrl = ""): Promise<string> => {
+  try {
+    // 1) og:image from the normal page
+    let src = ogImage(await getHtml(pageUrl, FB_UA));
+
+    // 2) Instagram fallback: the "captioned" embed page
+    if (!src && /instagram\.com/.test(embedUrl)) {
+      const html = await getHtml(
+        embedUrl.replace(/\/embed\/?$/, "/embed/captioned/"),
+        BROWSER_UA
+      );
+      src = embedImage(html) || ogImage(html);
+    }
+
+    src = src.replace(/&amp;/g, "&");
+    console.log("[thumb] image found:", !!src);
+    if (!/^https:\/\//i.test(src)) return "";
+
+    const up = await cloudinary.uploader.upload(src, { folder: "blogs" });
+    return up.secure_url || "";
+  } catch (e: any) {
+    console.log("[thumb] failed:", e?.message);
+    return "";
+  }
 };
 
 // PUBLIC: active blogs
@@ -376,11 +442,17 @@ r.post("/admin/blogs", admin, upload.single("thumbnail"), async (req, res) => {
   const v = parseVideo(b.url);
   const uploaded = (req.file as any)?.path || "";
 
+  // No manual thumbnail and none from YouTube: try to fetch one automatically
+  let auto = "";
+  if (!uploaded && !v.thumbnail && v.platform !== "other") {
+    auto = await autoThumb(v.url, v.embed_url);
+  }
+
   const blog = await Blog.create({
     title: esc(b.title),
     description: String(b.description || "").trim().slice(0, 1500),
     ...v,
-    thumbnail: uploaded || v.thumbnail,
+    thumbnail: uploaded || v.thumbnail || auto, // manual upload always wins
     isActive: b.isActive === undefined ? true : b.isActive === true || b.isActive === "true",
   });
 
@@ -406,12 +478,28 @@ r.patch("/admin/blogs/:id", admin, upload.single("thumbnail"), async (req: any, 
     update.isActive = b.isActive === true || b.isActive === "true";
 
   // Link changed -> re-detect platform and embed
-  if (b.url !== undefined && String(b.url).trim() !== blog.url) {
-    const v = parseVideo(b.url);
-    Object.assign(update, v);
+  const urlChanged = b.url !== undefined && String(b.url).trim() !== blog.url;
+  if (urlChanged) {
+    Object.assign(update, parseVideo(b.url));
   }
 
-  if (req.file) update.thumbnail = req.file.path; // manual upload always wins
+  if (req.file) {
+    // Manual upload always wins
+    update.thumbnail = req.file.path;
+  } else {
+    // Still no thumbnail on an Instagram / Facebook blog: try again.
+    // So pressing "Update blog" is enough to retry the auto fetch.
+    const platform = update.platform || blog.platform;
+    const current = urlChanged ? update.thumbnail : blog.thumbnail;
+
+    if (!current && (platform === "instagram" || platform === "facebook")) {
+      const t = await autoThumb(
+        update.url || blog.url,
+        update.embed_url || blog.embed_url
+      );
+      if (t) update.thumbnail = t;
+    }
+  }
 
   const updated = await Blog.findByIdAndUpdate(
     req.params.id,
@@ -427,7 +515,6 @@ r.delete("/admin/blogs/:id", admin, async (req, res) => {
   await Blog.findByIdAndDelete(req.params.id);
   res.json({ ok: true });
 });
-
 // ================= REVIEWS =================
 
 // Customer: review submit (ticket + phone se verify, sirf delivered pe)
@@ -792,7 +879,7 @@ r.get("/repairs", strict, async (req, res) => {
 
 // ================= PRODUCTS =================
 
-
+  
 r.get("/products", async (_req, res) => {
   const products = await Product.find({ inStock: true }).sort({ createdAt: -1 }).lean();
   res.json(products);
