@@ -747,9 +747,7 @@ r.post(
       throw fail(400, "Offer title is required.");
     }
 
-    if (!imageUrl && !videoUrl && !uploadedImage) {
-      throw fail(400, "Please upload an image or enter a URL.");
-    }
+    // Image and video are optional, so no extra check here.
 
     const offer = await Offer.create({
       title: String(b.title).trim(),
@@ -763,7 +761,6 @@ r.post(
     res.status(201).json(offer);
   }
 );
-
 // ADMIN: UPDATE OFFER
 r.patch(
   "/admin/offers/:id",
